@@ -224,3 +224,90 @@ test_that("group_summarise_base supports multi-column grouping, matching dplyr",
   expect_equal(out$total, c(3, 5, 7, 6))
 
 })
+
+# test bind_rows_base() ------------------------------------------------
+
+x_bind_simple <- data.frame(
+  id = c(1, 2),
+  a = c("x1", "x2"),
+  stringsAsFactors = FALSE
+)
+
+y_bind_simple <- data.frame(
+  id = c(3, 4),
+  a = c("y1", "y2"),
+  stringsAsFactors = FALSE
+)
+
+x_bind_extra_col <- data.frame(
+  id = c(1, 2),
+  a = c("x1", "x2"),
+  only_in_x = c("ox1", "ox2"),
+  stringsAsFactors = FALSE
+)
+
+y_bind_extra_col <- data.frame(
+  id = c(3, 4),
+  a = c("y1", "y2"),
+  only_in_y = c("oy1", "oy2"),
+  stringsAsFactors = FALSE
+)
+
+test_that("bind_rows_base() row-binds frames with identical schemas", {
+  out <- bind_rows_base(x_bind_simple, y_bind_simple)
+
+  expect_s3_class(out, "data.frame")
+  expect_equal(nrow(out), 4)
+  expect_equal(names(out), c("id", "a"))
+  expect_equal(out$id, c(1, 2, 3, 4))
+  expect_equal(out$a, c("x1", "x2", "y1", "y2"))
+})
+
+test_that("bind_rows_base() unions columns and NA-fills the missing side (matching dplyr::bind_rows())", {
+  out <- bind_rows_base(x_bind_extra_col, y_bind_simple)
+
+  expect_equal(sort(names(out)), sort(c("id", "a", "only_in_x")))
+  # column order: x's columns first, then y-only columns appended
+  expect_equal(names(out), c("id", "a", "only_in_x"))
+  # rows from x retain their value; rows from y are NA-filled
+  expect_equal(out$only_in_x, c("ox1", "ox2", NA, NA))
+})
+
+test_that("bind_rows_base() NA-fills columns unique to y for rows from x", {
+  out <- bind_rows_base(x_bind_simple, y_bind_extra_col)
+
+  expect_equal(names(out), c("id", "a", "only_in_y"))
+  expect_equal(out$only_in_y, c(NA, NA, "oy1", "oy2"))
+})
+
+test_that("bind_rows_base() unions columns from both sides simultaneously", {
+  out <- bind_rows_base(x_bind_extra_col, y_bind_extra_col)
+
+  expect_equal(names(out), c("id", "a", "only_in_x", "only_in_y"))
+  expect_equal(out$only_in_x, c("ox1", "ox2", NA, NA))
+  expect_equal(out$only_in_y, c(NA, NA, "oy1", "oy2"))
+})
+
+test_that("bind_rows_base() preserves row order: all of x's rows first, then all of y's rows", {
+  out <- bind_rows_base(x_bind_simple, y_bind_simple)
+
+  expect_equal(rownames(out), as.character(seq_len(nrow(out))))
+  expect_equal(out$id, c(x_bind_simple$id, y_bind_simple$id))
+})
+
+test_that("bind_rows_base() combines multiple frames with differing schemas via Reduce()", {
+  frames <- list(
+    tibble::tibble(zip = "00501", state = "NY", year = 2009L),
+    tibble::tibble(zip = "00601", state = "PR", zip_join_type = "ZIP Matches ZCTA", year = 2015L),
+    tibble::tibble(zip = "63139", po_name = "Saint Louis", state = "MO", year = 2022L)
+  )
+
+  out <- Reduce(bind_rows_base, frames)
+
+  expect_s3_class(out, "data.frame")
+  expect_equal(nrow(out), 3)
+  expect_equal(names(out), c("zip", "state", "year", "zip_join_type", "po_name"))
+  expect_equal(out$zip, c("00501", "00601", "63139"))
+  expect_equal(out$zip_join_type, c(NA_character_, "ZIP Matches ZCTA", NA_character_))
+  expect_equal(out$po_name, c(NA_character_, NA_character_, "Saint Louis"))
+})

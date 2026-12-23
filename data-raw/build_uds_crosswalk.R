@@ -21,11 +21,6 @@ library(readr)
 library(stringr)
 library(tibble)
 
-# bind_rows_base() is defined in helpers.R so it can be sourced offline by
-# tests/testthat/test_data_raw_helpers.R without triggering this script's
-# network-dependent body (see #143).
-source("data-raw/helpers.R")
-
 # Configuration ---------------------------------------------------------------
 BASE_URL  <- "https://raw.githubusercontent.com/chris-prener/uds-mapper/main/data"
 UDS_YEARS <- 2009:2022
@@ -89,12 +84,13 @@ normalize_uds_year <- function(year) {
 
 # Build combined dataset -----------------------------------------------------
 # bind_rows_base() (row-binds per-year frames by column name, matching
-# dplyr::bind_rows()'s contract) now lives in helpers.R, sourced above,
-# so it can be tested offline (see #143). See helpers.R for the NOTE on
-# its intentional dplyr reference in comments (Epic L, #129 / #141).
+# dplyr::bind_rows()'s contract) is defined as an internal package helper
+# in R/zi_utils.R and tested in tests/testthat/test_zi_utils.R (see #143,
+# #146). See R/zi_utils.R for the NOTE on its intentional dplyr reference
+# in comments (Epic L, #129 / #141).
 
 all_years <- lapply(UDS_YEARS, normalize_uds_year)
-crosswalk  <- Reduce(bind_rows_base, all_years)
+crosswalk  <- Reduce(zippeR:::bind_rows_base, all_years)
 
 cat("\nCombined rows:", nrow(crosswalk), "\n")
 cat("Years present:", paste(sort(unique(crosswalk$year)), collapse = ", "), "\n")
